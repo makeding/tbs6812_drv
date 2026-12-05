@@ -854,6 +854,9 @@ err:
 static void cxd2878_set_tsid(struct dvb_frontend *fe, u32 stream_id)
 {
 	struct cxd2878_dev *dev = fe->demodulator_priv;
+	/* ISDB-S output selects one TS; without an explicit ID use slot 0. */
+	if (stream_id == NO_STREAM_ID_FILTER)
+		stream_id = 0;
 	cxd2878_wr(dev, dev->slvt, 0x00, 0xc0);
 	u8 data[3] = { stream_id >> 8, stream_id & 0xff,
 		       stream_id < 8 /* relative TS number */ };
