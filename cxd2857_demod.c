@@ -902,7 +902,7 @@ err:
 	return ret;
 }
 
-/* DVB-T/T2 register sequences adapted
+/* DVB-T/T2 register sequences. */
 int cxd2878_set_dvbt(struct dvb_frontend *fe)
 {
 	struct cxd2878_dev *dev = fe->demodulator_priv;
