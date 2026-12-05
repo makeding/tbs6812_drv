@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "cxd2857_internal.h"
+#include <linux/moduleparam.h>
+
+static bool flets_wrapper;
+module_param(flets_wrapper, bool, 0444);
+MODULE_PARM_DESC(flets_wrapper, "Tune BS14 on a direct FLET'S TV feed");
 
 static struct sony_freia_terr_adjust_param_t
 	g_terr_param_table_cxd2857[SONY_FREIA_TERR_TV_SYSTEM_NUM] = {
@@ -102,6 +107,9 @@ int cxd2857_tune(struct cxd2878_dev *dev, u32 frequencykHz)
 		tuner_state = SONY_TUNER_STATE_S;
 		break;
 	case SONY_DTV_SYSTEM_ISDBS3:
+		/* Measured BS14 translation; other transponders pass through. */
+		if (flets_wrapper && frequencykHz == 2471820)
+			frequencykHz = 637000;
 		tvSystem = SONY_FREIA_STV_ISDBS3;
 		tuner_state = SONY_TUNER_STATE_S;
 		break;
