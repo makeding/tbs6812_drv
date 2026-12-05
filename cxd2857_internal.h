@@ -70,5 +70,6 @@ int cxd2878_set_isdbt(struct dvb_frontend *);
 int cxd2878_set_isdbs(struct dvb_frontend *);
 int cxd2878_set_j83b(struct dvb_frontend *);
 int cxd2878_set_isdbc(struct dvb_frontend *);
+int cxd2878_set_dvbc(struct dvb_frontend *);
 int cxd2878_set_dvbs(struct dvb_frontend *);
 #endif

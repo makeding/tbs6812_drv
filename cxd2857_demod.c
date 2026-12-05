@@ -419,6 +419,21 @@ int cxd2878_sleep(struct dvb_frontend *fe)
 		cxd2878_setTSDataPinHiZ(dev, 1);
 
 		switch (dev->system) {
+		case SONY_DTV_SYSTEM_DVBC:
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
+			cxd2878_wr(dev, dev->slvt, 0xa3, 0x00);
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x48);
+			cxd2878_wr(dev, dev->slvt, 0x2c, 0x01);
+			cxd2878_wr(dev, dev->slvx, 0x00, 0x00);
+			cxd2878_wr(dev, dev->slvx, 0x18, 0x01);
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+			cxd2878_wr(dev, dev->slvt, 0x49, 0x33);
+			cxd2878_wr(dev, dev->slvt, 0x4b, 0x21);
+			cxd2878_wr(dev, dev->slvt, 0xfe, 0x01);
+			cxd2878_wr(dev, dev->slvt, 0x2c, 0x00);
+			cxd2878_wr(dev, dev->slvt, 0xa9, 0x00);
+			cxd2878_wr(dev, dev->slvx, 0x17, 0x01);
+			break;
 		case SONY_DTV_SYSTEM_ISDBC:
 			cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
 			cxd2878_wr(dev, dev->slvt, 0xa3, 0x00);
@@ -883,6 +898,57 @@ static void cxd2878_set_tsid(struct dvb_frontend *fe, u32 stream_id)
 }
 
 /* ISDB-C sequence based on px4_drv's CXD2856ER implementation (GPL-2.0). */
+/* DVB-C Annex A, 6 MHz. Sony CXD28xx SLtoAC and SLtoAC_BandSetting. */
+int cxd2878_set_dvbc(struct dvb_frontend *fe)
+{
+	struct cxd2878_dev *dev = fe->demodulator_priv;
+	struct dtv_frontend_properties *c = &fe->dtv_property_cache;
+	u8 coeff[] = { 0x31, 0xa8, 0x29, 0x9b, 0x27, 0x9c, 0x28,
+		       0x9e, 0x29, 0xa4, 0x29, 0xa2, 0x29, 0xa8 };
+	u8 tsif[] = { 0x00, 0x03, 0x3b };
+	u8 adc[] = { 0x01, 0x01 };
+	u8 rate[] = { 0x07, 0x33, 0x00, 0xee };
+	u32 iff = dev->iffreqConfig.configDVBC_6;
+	u8 ifdata[] = { iff >> 16, iff >> 8, iff };
+	int ret;
+
+	if (c->bandwidth_hz != 6000000)
+		return -EINVAL;
+	if (dev->state == SONY_DEMOD_STATE_ACTIVE)
+		cxd2878_sleep(fe);
+	dev->system = SONY_DTV_SYSTEM_DVBC;
+	dev->bandwidth = SONY_DTV_BW_6_MHZ;
+	ret = cxd2878_setTSClkModeAndFreq(dev);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x00, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x17, 0x04);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0xa9, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x2c, 0x01);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x4b, 0x74);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x49, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x18, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x6a, 0x48);
+	ret |= cxd2878_wrm(dev, dev->slvt, 0x33, tsif, sizeof(tsif));
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x48);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x2c, 0x03);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	ret |= cxd2878_wrm(dev, dev->slvt, 0xce, adc, sizeof(adc));
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x10);
+	ret |= cxd2878_wr(dev, dev->slvt, 0xa5, 0x01);
+	ret |= cxd2878_wrm(dev, dev->slvt, 0xa6, coeff, sizeof(coeff));
+	ret |= cxd2878_wrm(dev, dev->slvt, 0xb6, ifdata, sizeof(ifdata));
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
+	ret |= cxd2878_wr(dev, dev->slvt, 0xa3, 0x14);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x40);
+	ret |= cxd2878_wrm(dev, dev->slvt, 0x26, rate, sizeof(rate));
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	ret |= cxd2878_SetRegisterBits(dev, dev->slvt, 0x80, 0x08, 0x1f);
+	ret |= cxd2878_setTSDataPinHiZ(dev, 0);
+	dev->state = SONY_DEMOD_STATE_ACTIVE;
+	return ret;
+}
+
 int cxd2878_set_isdbc(struct dvb_frontend *fe)
 {
 	struct cxd2878_dev *dev = fe->demodulator_priv;

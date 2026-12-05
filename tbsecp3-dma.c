@@ -68,7 +68,8 @@ static void tbsecp3_dma_tasklet(unsigned long adap)
 				}
 			}
 			if (adapter->cfg->tlv_dma &&
-			    (adapter->fe->dtv_property_cache.delivery_system == SYS_DVBC_ANNEX_B ||
+			    (adapter->fe->dtv_property_cache.delivery_system == SYS_DVBC_ANNEX_A ||
+			     adapter->fe->dtv_property_cache.delivery_system == SYS_DVBC_ANNEX_B ||
 			     adapter->fe->dtv_property_cache.delivery_system == SYS_DVBS ||
 			     adapter->fe->dtv_property_cache.delivery_system == SYS_DVBS2))
 				dvb_dmx_swfilter(&adapter->demux, data, adapter->dma.buffer_size);
