@@ -15,6 +15,9 @@ static struct sony_freia_terr_adjust_param_t
 		[SONY_FREIA_DTV_CABLE_6] = { AUTO, 0x03, 0x0b, 0x0b, 0x0b, 0x03,
 					      0x03, 0x03, 0x00, BW_6, OFFSET(-6),
 					      OFFSET(-4), AUTO, AUTO },
+		[SONY_FREIA_DTV_CABLE_8] = { AUTO, 0x04, 0x02, 0x02, 0x02, 0x01,
+					      0x01, 0x01, 0x00, BW_8, OFFSET(-2),
+					      OFFSET(-3), AUTO, AUTO },
 		[SONY_FREIA_DTV_SKP_OPT] = { AUTO, 0x03, 0x0b, 0x0b, 0x0b, 0x03,
 					      0x03, 0x03, 0x00, BW_6, OFFSET(-5),
 					      OFFSET(2), AUTO, AUTO },
@@ -52,8 +55,13 @@ int cxd2857_tune(struct cxd2878_dev *dev, u32 frequencykHz)
 		frequencykHz /= 1000;
 		break;
 	case SONY_DTV_SYSTEM_ISDBC:
-	case SONY_DTV_SYSTEM_DVBC:
 		tvSystem = SONY_FREIA_DTV_CABLE_6;
+		tuner_state = SONY_TUNER_STATE_T;
+		frequencykHz /= 1000;
+		break;
+	case SONY_DTV_SYSTEM_DVBC:
+		tvSystem = dev->bandwidth == SONY_DTV_BW_6_MHZ ?
+			SONY_FREIA_DTV_CABLE_6 : SONY_FREIA_DTV_CABLE_8;
 		tuner_state = SONY_TUNER_STATE_T;
 		frequencykHz /= 1000;
 		break;
