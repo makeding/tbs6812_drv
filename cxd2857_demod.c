@@ -106,6 +106,7 @@ static int cxd2878_setTSClkModeAndFreq(struct cxd2878_dev *dev)
 	if (ret)
 		goto err;
 	if ((dev->system == SONY_DTV_SYSTEM_ISDBT) ||
+	    (dev->system == SONY_DTV_SYSTEM_ISDBC) ||
 	    (dev->system == SONY_DTV_SYSTEM_ISDBS) ||
 	    (dev->system == SONY_DTV_SYSTEM_ISDBS3))
 		tsRateCtrlOff = 1;
@@ -418,6 +419,24 @@ int cxd2878_sleep(struct dvb_frontend *fe)
 		cxd2878_setTSDataPinHiZ(dev, 1);
 
 		switch (dev->system) {
+		case SONY_DTV_SYSTEM_ISDBC:
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
+			cxd2878_wr(dev, dev->slvt, 0xa3, 0x00);
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x48);
+			cxd2878_wr(dev, dev->slvt, 0x2c, 0x01);
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x40);
+			cxd2878_wr(dev, dev->slvt, 0x14, 0x1f);
+			cxd2878_wr(dev, dev->slvt, 0x1e, 0x00);
+			cxd2878_wr(dev, dev->slvx, 0x00, 0x00);
+			cxd2878_wr(dev, dev->slvx, 0x18, 0x01);
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+			cxd2878_wr(dev, dev->slvt, 0x49, 0x33);
+			cxd2878_wr(dev, dev->slvt, 0x4b, 0x21);
+			cxd2878_wr(dev, dev->slvt, 0xfe, 0x01);
+			cxd2878_wr(dev, dev->slvt, 0x2c, 0x00);
+			cxd2878_wr(dev, dev->slvt, 0xa9, 0x00);
+			cxd2878_wr(dev, dev->slvx, 0x17, 0x01);
+			break;
 		case SONY_DTV_SYSTEM_J83B: {
 			u8 rates[] = { 0x09, 0x9a, 0x00, 0xee };
 
@@ -863,6 +882,61 @@ static void cxd2878_set_tsid(struct dvb_frontend *fe, u32 stream_id)
 	cxd2878_wrm(dev, dev->slvt, 0xe9, data, 3);
 }
 
+/* ISDB-C sequence based on px4_drv's CXD2856ER implementation (GPL-2.0). */
+int cxd2878_set_isdbc(struct dvb_frontend *fe)
+{
+	struct cxd2878_dev *dev = fe->demodulator_priv;
+	u8 coeff[] = { 0x31, 0xa8, 0x29, 0x9b, 0x27, 0x9c, 0x28,
+		       0x9e, 0x29, 0xa4, 0x29, 0xa2, 0x29, 0xa8 };
+	u8 rate[] = { 0x07, 0x08, 0x07, 0x08 };
+	u8 data[3];
+	u32 iff = dev->iffreqConfig.configDVBC_6;
+	int ret;
+
+	if (dev->state == SONY_DEMOD_STATE_ACTIVE)
+		cxd2878_sleep(fe);
+	dev->system = SONY_DTV_SYSTEM_ISDBC;
+	dev->bandwidth = SONY_DTV_BW_6_MHZ;
+	ret = cxd2878_wr(dev, dev->slvt, 0x00, 0x49);
+	ret |= cxd2878_SetRegisterBits(dev, dev->slvt, 0x36, 0x00, 0x18);
+	ret |= cxd2878_setTSClkModeAndFreq(dev);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x00, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x17, 0x09);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0xa9, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x2c, 0x01);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x4b, 0x74);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x49, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x18, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x6a, 0x48);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x10);
+	ret |= cxd2878_wr(dev, dev->slvt, 0xa5, 0x01);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
+	data[0] = 0x00; data[1] = 0x03; data[2] = 0x3b;
+	ret |= cxd2878_wrm(dev, dev->slvt, 0x33, data, 3);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x48);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x2c, 0x03);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	data[0] = 0x01; data[1] = 0x01;
+	ret |= cxd2878_wrm(dev, dev->slvt, 0xce, data, 2);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x10);
+	ret |= cxd2878_wrm(dev, dev->slvt, 0xa6, coeff, sizeof(coeff));
+	data[0] = iff >> 16; data[1] = iff >> 8; data[2] = iff;
+	ret |= cxd2878_wrm(dev, dev->slvt, 0xb6, data, 3);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
+	ret |= cxd2878_wr(dev, dev->slvt, 0xa3, 0x14);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x40);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x14, 0x14);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x1e, 0x80);
+	ret |= cxd2878_wrm(dev, dev->slvt, 0x26, rate, sizeof(rate));
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	ret |= cxd2878_SetRegisterBits(dev, dev->slvt, 0x80, 0x08, 0x1f);
+	ret |= cxd2878_setTSDataPinHiZ(dev, 0);
+	dev->state = SONY_DEMOD_STATE_ACTIVE;
+	return ret;
+}
+
 int cxd2878_set_j83b(struct dvb_frontend *fe)
 {
 	struct cxd2878_dev *dev = fe->demodulator_priv;
@@ -878,7 +952,10 @@ int cxd2878_set_j83b(struct dvb_frontend *fe)
 	if (dev->state == SONY_DEMOD_STATE_ACTIVE)
 		cxd2878_sleep(fe);
 	dev->system = SONY_DTV_SYSTEM_J83B;
-	dev->bandwidth = !c->symbol_rate || c->symbol_rate >= 5600000 ?
+	/* DVB property cache can retain ISDB-C's 5.274 Msym/s across a
+	 * delivery-system change; that is not a J.83B symbol rate. */
+	dev->bandwidth = !c->symbol_rate || c->symbol_rate == 5274000 ||
+		c->symbol_rate >= 5600000 ?
 		SONY_DTV_BW_J83B_5_60_MSPS : SONY_DTV_BW_J83B_5_06_5_36_MSPS;
 	iff = dev->bandwidth == SONY_DTV_BW_J83B_5_60_MSPS ?
 		dev->iffreqConfig.configJ83B_5_60 : dev->iffreqConfig.configJ83B_5_06_5_36;

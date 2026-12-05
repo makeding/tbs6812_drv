@@ -51,6 +51,11 @@ int cxd2857_tune(struct cxd2878_dev *dev, u32 frequencykHz)
 		tuner_state = SONY_TUNER_STATE_T;
 		frequencykHz /= 1000;
 		break;
+	case SONY_DTV_SYSTEM_ISDBC:
+		tvSystem = SONY_FREIA_DTV_CABLE_6;
+		tuner_state = SONY_TUNER_STATE_T;
+		frequencykHz /= 1000;
+		break;
 
 	case SONY_DTV_SYSTEM_ISDBS:
 		tvSystem = SONY_FREIA_STV_ISDBS;

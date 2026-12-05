@@ -310,6 +310,7 @@ static int cxd2878_read_status(struct dvb_frontend *fe, enum fe_status *status)
 	*status = 0;
 	switch (c->delivery_system) {
 	case SYS_DVBC_ANNEX_B:
+	case SYS_DVBC_ANNEX_C:
 		ret = cxd2878_wr(dev, dev->slvt, 0x00, 0x40);
 		ret |= cxd2878_rdm(dev, dev->slvt, 0x88, &syncstat, 1);
 		ret |= cxd2878_rdm(dev, dev->slvt, 0x10, &data, 1);
@@ -517,6 +518,9 @@ static int cxd2878_set_frontend(struct dvb_frontend *fe)
 	switch (c->delivery_system) {
 	case SYS_DVBC_ANNEX_B:
 		ret = cxd2878_set_j83b(fe);
+		break;
+	case SYS_DVBC_ANNEX_C:
+		ret = cxd2878_set_isdbc(fe);
 		break;
 	case SYS_DVBS:
 	case SYS_DVBS2:
@@ -728,7 +732,7 @@ static void cxd2878_release(struct dvb_frontend *fe)
 }
 
 static const struct dvb_frontend_ops cxd2878_ops = {
-	.delsys = {SYS_ISDBT, SYS_ISDBS, SYS_DVBS, SYS_DVBS2, SYS_DVBC_ANNEX_B},
+	.delsys = {SYS_ISDBT, SYS_ISDBS, SYS_DVBS, SYS_DVBS2, SYS_DVBC_ANNEX_B, SYS_DVBC_ANNEX_C},
 	.info = {
 			.name = "SONY CXD2857",
 			.frequency_min_hz = 45*MHz,
