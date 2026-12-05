@@ -309,6 +309,15 @@ static int cxd2878_read_status(struct dvb_frontend *fe, enum fe_status *status)
 
 	*status = 0;
 	switch (c->delivery_system) {
+	case SYS_DVBT:
+	case SYS_DVBT2:
+		ret = cxd2878_wr(dev, dev->slvt, 0x00,
+				 c->delivery_system == SYS_DVBT2 ? 0x20 : 0x10);
+		ret |= cxd2878_rdm(dev, dev->slvt, 0x10, &data, 1);
+		if (!(data & 0x10) && (data & 0x07) >= 6 && (data & 0x20))
+			*status = FE_HAS_SIGNAL | FE_HAS_CARRIER | FE_HAS_VITERBI |
+				  FE_HAS_SYNC | FE_HAS_LOCK;
+		break;
 	case SYS_DVBC_ANNEX_A:
 	case SYS_DVBC_ANNEX_B:
 	case SYS_DVBC_ANNEX_C:
@@ -517,6 +526,10 @@ static int cxd2878_set_frontend(struct dvb_frontend *fe)
 		dev->base->config.TS_switch(dev->base->i2c, 1);
 
 	switch (c->delivery_system) {
+	case SYS_DVBT:
+	case SYS_DVBT2:
+		ret = cxd2878_set_dvbt(fe);
+		break;
 	case SYS_DVBC_ANNEX_A:
 		ret = cxd2878_set_dvbc(fe);
 		break;
@@ -738,7 +751,7 @@ static void cxd2878_release(struct dvb_frontend *fe)
 }
 
 static const struct dvb_frontend_ops cxd2878_ops = {
-	.delsys = {SYS_ISDBT, SYS_ISDBS, SYS_DVBS, SYS_DVBS2, SYS_DVBC_ANNEX_A, SYS_DVBC_ANNEX_B, SYS_DVBC_ANNEX_C},
+	.delsys = {SYS_ISDBT, SYS_ISDBS, SYS_DVBS, SYS_DVBS2, SYS_DVBT2, SYS_DVBC_ANNEX_A, SYS_DVBC_ANNEX_B, SYS_DVBC_ANNEX_C},
 	.info = {
 			.name = "SONY CXD2857",
 			.frequency_min_hz = 45*MHz,

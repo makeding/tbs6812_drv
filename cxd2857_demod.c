@@ -419,11 +419,28 @@ int cxd2878_sleep(struct dvb_frontend *fe)
 		cxd2878_setTSDataPinHiZ(dev, 1);
 
 		switch (dev->system) {
+		case SONY_DTV_SYSTEM_DVBT: {
+			u8 data[] = { 0x01, 0x02 };
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x17);
+			cxd2878_wrm(dev, dev->slvt, 0x38, data, 2);
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x18);
+			cxd2878_wr(dev, dev->slvt, 0x31, 0x00);
+			goto sleep_terr_common;
+		}
+		case SONY_DTV_SYSTEM_DVBT2:
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x10);
+			cxd2878_wr(dev, dev->slvt, 0xa5, 0x01);
+			cxd2878_wr(dev, dev->slvt, 0x00, 0x13);
+			cxd2878_wr(dev, dev->slvt, 0x83, 0x40);
+			cxd2878_wr(dev, dev->slvt, 0x86, 0x21);
+			cxd2878_wr(dev, dev->slvt, 0x9f, 0xfb);
+			goto sleep_terr_common;
 		case SONY_DTV_SYSTEM_DVBC:
 			cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
 			cxd2878_wr(dev, dev->slvt, 0xa3, 0x00);
 			cxd2878_wr(dev, dev->slvt, 0x00, 0x48);
 			cxd2878_wr(dev, dev->slvt, 0x2c, 0x01);
+sleep_terr_common:
 			cxd2878_wr(dev, dev->slvx, 0x00, 0x00);
 			cxd2878_wr(dev, dev->slvx, 0x18, 0x01);
 			cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
@@ -882,6 +899,112 @@ int cxd2878_set_isdbt(struct dvb_frontend *fe)
 	return 0;
 err:
 	dev_err(&dev->base->i2c->dev, "%s: set isdbt error !", KBUILD_MODNAME);
+	return ret;
+}
+
+/* DVB-T/T2 register sequences adapted
+int cxd2878_set_dvbt(struct dvb_frontend *fe)
+{
+	struct cxd2878_dev *dev = fe->demodulator_priv;
+	struct dtv_frontend_properties *c = &fe->dtv_property_cache;
+	bool t2 = c->delivery_system == SYS_DVBT2;
+	enum sony_dtv_bandwidth_t bw;
+	u8 nominal[5] = { 0, 0, 0, 0, 0 };
+	u8 coef6[] = { 0x31, 0xa8, 0x29, 0x9b, 0x27, 0x9c, 0x28, 0x9e, 0x29, 0xa4, 0x29, 0xa2, 0x29, 0xa8 };
+	u8 coef7[] = { 0x30, 0xb1, 0x29, 0x9a, 0x28, 0x9c, 0x28, 0xa0, 0x29, 0xa2, 0x2b, 0xa6, 0x2b, 0xad };
+	u8 coef8[] = { 0x2f, 0xba, 0x28, 0x9b, 0x28, 0x9d, 0x28, 0xa1, 0x29, 0xa5, 0x2a, 0xac, 0x29, 0xb5 };
+	u8 *coef = coef6;
+	u8 d7, d9[2], guard[2] = { 0x00, 0x03 };
+	u8 adc[] = { 0x01, 0x01 }, tsif[] = { 0x00, 0x03, 0x3b };
+	u8 data[3];
+	u32 iff;
+	int ret;
+
+	switch (c->bandwidth_hz) {
+	case 1700000:
+		if (!t2) return -EINVAL;
+		bw = SONY_DTV_BW_1_7_MHZ; iff = dev->iffreqConfig.configDVBT2_1_7;
+		nominal[0] = 0x1a; nominal[1] = 0x03; nominal[2] = 0xe8;
+		nominal[3] = 0x8c; nominal[4] = 0xb3; d7 = 0x03;
+		break;
+	case 5000000:
+		bw = SONY_DTV_BW_5_MHZ; iff = t2 ? dev->iffreqConfig.configDVBT2_5 : dev->iffreqConfig.configDVBT_5;
+		nominal[0] = 0x21; nominal[1] = nominal[2] = nominal[3] = nominal[4] = 0x99;
+		d7 = 0x06; d9[0] = 0x2c; d9[1] = 0xc2; break;
+	case 6000000:
+		bw = SONY_DTV_BW_6_MHZ; iff = t2 ? dev->iffreqConfig.configDVBT2_6 : dev->iffreqConfig.configDVBT_6;
+		nominal[0] = 0x1c; d7 = 0x04; d9[0] = 0x25; d9[1] = 0x4c; break;
+	case 7000000:
+		bw = SONY_DTV_BW_7_MHZ; iff = t2 ? dev->iffreqConfig.configDVBT2_7 : dev->iffreqConfig.configDVBT_7;
+		nominal[0] = 0x18; d7 = 0x02; d9[0] = 0x1f; d9[1] = 0xf8; coef = coef7; break;
+	case 8000000:
+		bw = SONY_DTV_BW_8_MHZ; iff = t2 ? dev->iffreqConfig.configDVBT2_8 : dev->iffreqConfig.configDVBT_8;
+		nominal[0] = 0x15; d7 = 0x00; d9[0] = 0x15; d9[1] = 0x28;
+		guard[0] = 0x01; guard[1] = 0x02; coef = coef8; break;
+	default: return -EINVAL;
+	}
+	if (dev->state == SONY_DEMOD_STATE_ACTIVE)
+		cxd2878_sleep(fe);
+	dev->system = t2 ? SONY_DTV_SYSTEM_DVBT2 : SONY_DTV_SYSTEM_DVBT;
+	dev->bandwidth = bw;
+	ret = cxd2878_setTSClkModeAndFreq(dev);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x00, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x17, t2 ? 0x02 : 0x01);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0xa9, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x2c, 0x01);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x4b, 0x74);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x49, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvx, 0x18, 0x00);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x11);
+	ret |= cxd2878_wr(dev, dev->slvt, 0x6a, 0x50);
+	ret |= cxd2878_wrm(dev, dev->slvt, 0x33, tsif, sizeof(tsif));
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	ret |= cxd2878_wrm(dev, dev->slvt, 0xce, adc, sizeof(adc));
+	if (t2) {
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x13);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x83, 0x10);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x86, 0x34);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x9f, 0xd8);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x23);
+		ret |= cxd2878_wr(dev, dev->slvt, 0xdb, 0x01);
+		ret |= cxd2878_wr(dev, dev->slvt, 0xad, c->stream_id == NO_STREAM_ID_FILTER ? 0 : 1);
+		ret |= cxd2878_wr(dev, dev->slvt, 0xaf, c->stream_id & 0xff);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x2e);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x10, 0x00);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x2b);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x9d, 0x2e);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x20);
+	} else {
+		u8 reg[] = { 0x01, 0x14 };
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x18);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x31, 0x01);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x13);
+		ret |= cxd2878_wrm(dev, dev->slvt, 0x9c, reg, sizeof(reg));
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x10);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x67, 0x00);
+	}
+	ret |= cxd2878_wrm(dev, dev->slvt, 0x9f, nominal, sizeof(nominal));
+	if (t2) {
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x27);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x7a, bw == SONY_DTV_BW_1_7_MHZ ? 0x03 : 0x00);
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x10);
+	}
+	ret |= cxd2878_wr(dev, dev->slvt, 0xa5, bw == SONY_DTV_BW_1_7_MHZ ? 0 : 1);
+	if (bw != SONY_DTV_BW_1_7_MHZ)
+		ret |= cxd2878_wrm(dev, dev->slvt, 0xa6, coef, sizeof(coef6));
+	data[0] = iff >> 16; data[1] = iff >> 8; data[2] = iff;
+	ret |= cxd2878_wrm(dev, dev->slvt, 0xb6, data, sizeof(data));
+	ret |= cxd2878_wr(dev, dev->slvt, 0xd7, d7);
+	if (!t2) {
+		ret |= cxd2878_wrm(dev, dev->slvt, 0xd9, d9, sizeof(d9));
+		ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x17);
+		ret |= cxd2878_wrm(dev, dev->slvt, 0x38, guard, sizeof(guard));
+	}
+	ret |= cxd2878_wr(dev, dev->slvt, 0x00, 0x00);
+	ret |= cxd2878_SetRegisterBits(dev, dev->slvt, 0x80, 0x08, 0x1f);
+	ret |= cxd2878_setTSDataPinHiZ(dev, 0);
+	dev->state = SONY_DEMOD_STATE_ACTIVE;
 	return ret;
 }
 

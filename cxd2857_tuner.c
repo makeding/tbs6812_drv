@@ -12,11 +12,22 @@ static struct sony_freia_terr_adjust_param_t
 		[SONY_FREIA_DTV_ISDBT_8] = { AUTO, 0x07, 0x0d, 0x0d, 0x0d, 0x03,
 					     0x03, 0x03, 0x00, BW_8, OFFSET(-5),
 					     OFFSET(-7), AUTO, AUTO },
+#define DVB_T_PARAM(bw, freq, width) { AUTO, 0x06, 0x0b, 0x0b, 0x0b, 0x03, 0x03, 0x03, 0x00, bw, OFFSET(freq), OFFSET(width), AUTO, AUTO }
+		[SONY_FREIA_DTV_DVBT_5] = DVB_T_PARAM(BW_6, -8, -3),
+		[SONY_FREIA_DTV_DVBT_6] = DVB_T_PARAM(BW_6, -8, -3),
+		[SONY_FREIA_DTV_DVBT_7] = DVB_T_PARAM(BW_7, -6, -5),
+		[SONY_FREIA_DTV_DVBT_8] = DVB_T_PARAM(BW_8, -4, -6),
+		[SONY_FREIA_DTV_DVBT2_1_7] = DVB_T_PARAM(BW_1_7, -10, -10),
+		[SONY_FREIA_DTV_DVBT2_5] = DVB_T_PARAM(BW_6, -8, -3),
+		[SONY_FREIA_DTV_DVBT2_6] = DVB_T_PARAM(BW_6, -8, -3),
+		[SONY_FREIA_DTV_DVBT2_7] = DVB_T_PARAM(BW_7, -6, -5),
+		[SONY_FREIA_DTV_DVBT2_8] = DVB_T_PARAM(BW_8, -4, -6),
+#undef DVB_T_PARAM
 		[SONY_FREIA_DTV_CABLE_6] = { AUTO, 0x03, 0x0b, 0x0b, 0x0b, 0x03,
 					      0x03, 0x03, 0x00, BW_6, OFFSET(-6),
 					      OFFSET(-4), AUTO, AUTO },
-		[SONY_FREIA_DTV_CABLE_8] = { AUTO, 0x04, 0x02, 0x02, 0x02, 0x01,
-					      0x01, 0x01, 0x00, BW_8, OFFSET(-2),
+		[SONY_FREIA_DTV_CABLE_8] = { AUTO, 0x03, 0x0b, 0x0b, 0x0b, 0x03,
+					      0x03, 0x03, 0x00, BW_8, OFFSET(-2),
 					      OFFSET(-3), AUTO, AUTO },
 		[SONY_FREIA_DTV_SKP_OPT] = { AUTO, 0x03, 0x0b, 0x0b, 0x0b, 0x03,
 					      0x03, 0x03, 0x00, BW_6, OFFSET(-5),
@@ -30,6 +41,21 @@ int cxd2857_tune(struct cxd2878_dev *dev, u32 frequencykHz)
 	enum sony_tuner_state_t tuner_state = SONY_TUNER_STATE_NONE;
 
 	switch (dev->system) {
+	case SONY_DTV_SYSTEM_DVBT:
+	case SONY_DTV_SYSTEM_DVBT2: {
+		bool t2 = dev->system == SONY_DTV_SYSTEM_DVBT2;
+		switch (dev->bandwidth) {
+		case SONY_DTV_BW_1_7_MHZ: tvSystem = SONY_FREIA_DTV_DVBT2_1_7; break;
+		case SONY_DTV_BW_5_MHZ: tvSystem = t2 ? SONY_FREIA_DTV_DVBT2_5 : SONY_FREIA_DTV_DVBT_5; break;
+		case SONY_DTV_BW_6_MHZ: tvSystem = t2 ? SONY_FREIA_DTV_DVBT2_6 : SONY_FREIA_DTV_DVBT_6; break;
+		case SONY_DTV_BW_7_MHZ: tvSystem = t2 ? SONY_FREIA_DTV_DVBT2_7 : SONY_FREIA_DTV_DVBT_7; break;
+		case SONY_DTV_BW_8_MHZ: tvSystem = t2 ? SONY_FREIA_DTV_DVBT2_8 : SONY_FREIA_DTV_DVBT_8; break;
+		default: goto err;
+		}
+		tuner_state = SONY_TUNER_STATE_T;
+		frequencykHz /= 1000;
+		break;
+	}
 	case SONY_DTV_SYSTEM_ISDBT:
 		switch (dev->bandwidth) {
 		case SONY_DTV_BW_6_MHZ:
